@@ -16,7 +16,7 @@ MQTT_PASS = os.getenv("MQTT_PASSWORD")
 class MyThermowattBridge:
     API_KEY = "YVjArWssxKH631jv1dnnWOTr6gijsSAGz7rQJ4hJoUNRffxYvbQaMbePBEZalena"
     BASE_URL = "https://myapp-connectivity.com/api/v1"
-    POLL_INTERVAL = 20  # seconds (matches their TimeBeforeNextRefresh)
+    POLL_INTERVAL = 120  # seconds; a hot water tank changes slowly, and 20s gets rate limited
     STATUS_LOG_INTERVAL = 300  # 5 minutes
 
     def __init__(self):
@@ -31,7 +31,7 @@ class MyThermowattBridge:
         self.success_count = 0
         self.error_count = 0
         self.last_status_log_time = time.time()
-        self.rate_limit_backoff = 0  # 0 = no backoff, 1 = 20s, 2 = 40s, 3+ = 60s
+        self.rate_limit_backoff = 0  # 0 = no backoff; each step doubles the interval, capped at 30 min
         self.current_poll_interval = self.POLL_INTERVAL
 
     def _load_config(self):
@@ -345,22 +345,18 @@ class MyThermowattBridge:
                     
                     if success:
                         self.success_count += 1
-                        # Reset backoff on success
+                        # Recover gradually rather than snapping back to the base rate
                         if self.rate_limit_backoff > 0:
-                            self.rate_limit_backoff = 0
-                            self.current_poll_interval = self.POLL_INTERVAL
+                            self.rate_limit_backoff -= 1
+                            self.current_poll_interval = max(self.POLL_INTERVAL, self.current_poll_interval // 2)
                     else:
                         self.error_count += 1
                         if status_code == 429:
                             # Rate limited - implement exponential backoff
                             rate_limited = True
                             self.rate_limit_backoff += 1
-                            if self.rate_limit_backoff == 1:
-                                self.current_poll_interval = 20
-                            elif self.rate_limit_backoff == 2:
-                                self.current_poll_interval = 40
-                            else:
-                                self.current_poll_interval = 60  # Stick with 60s
+                            # Exponential backoff: 4x, 8x, 16x base, capped at 30 minutes
+                            self.current_poll_interval = min(self.POLL_INTERVAL * (2 ** self.rate_limit_backoff), 1800)
                             print(f"[RATE LIMIT] 429 received, backing off to {self.current_poll_interval}s interval")
                             break  # Exit device loop, will sleep below
                         elif status_code is not None:
