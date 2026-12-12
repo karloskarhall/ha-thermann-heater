@@ -16,7 +16,7 @@ MQTT_PASS = os.getenv("MQTT_PASSWORD")
 class MyThermowattBridge:
     API_KEY = "YVjArWssxKH631jv1dnnWOTr6gijsSAGz7rQJ4hJoUNRffxYvbQaMbePBEZalena"
     BASE_URL = "https://myapp-connectivity.com/api/v1"
-    POLL_INTERVAL = 120  # seconds; a hot water tank changes slowly, and 20s gets rate limited
+    POLL_INTERVAL = 900  # seconds; a hot water tank changes slowly, and 20s gets rate limited
     STATUS_LOG_INTERVAL = 300  # 5 minutes
 
     def __init__(self):
